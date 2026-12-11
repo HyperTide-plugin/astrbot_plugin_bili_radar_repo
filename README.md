@@ -1,0 +1,2 @@
+# astrbot_plugin_bili_radar_repo
+这是一个监测B站UP主内容并实时传送到QQ群聊的Astrbot插件
