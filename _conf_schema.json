@@ -1,0 +1,285 @@
+{
+  "enable": {
+    "description": "启用后台监控",
+    "type": "bool",
+    "default": true,
+    "hint": "关掉后插件只保留只读指令，不再轮询 B 站接口。"
+  },
+  "check_interval": {
+    "description": "动态轮询间隔（活跃时，秒）",
+    "type": "int",
+    "default": 30,
+    "slider": { "min": 10, "max": 600, "step": 5 },
+    "hint": "最近 30 分钟刚发过动态的 UP 主，按这个间隔查（越小越快，但越容易被风控）。\nB 站没有公开的动态推送接口，动态最快只能做到这个级别的「准实时」。"
+  },
+  "idle_interval": {
+    "description": "动态轮询间隔（空闲时，秒）",
+    "type": "int",
+    "default": 120,
+    "slider": { "min": 30, "max": 1800, "step": 10 },
+    "hint": "超过 30 分钟没更新的 UP 主自动退避到这个间隔，省请求也省风控额度。"
+  },
+  "dynamic_feed": {
+    "description": "全局动态流（需 Cookie）",
+    "type": "bool",
+    "default": true,
+    "hint": "开启后，用登录 Cookie 每 10 秒请求一次 B 站「关注动态」，一次覆盖所有订阅 UP。\n动态延迟从 30–120 秒降到约 10 秒。\n只覆盖该账号关注的 UP；没关注的 UP 仍由逐 UID 轮询兜底。"
+  },
+  "dynamic_feed_interval": {
+    "description": "全局动态流间隔（秒）",
+    "type": "int",
+    "default": 10,
+    "slider": { "min": 10, "max": 120, "step": 5 },
+    "hint": "建议不低于 10 秒，再小容易触发 B 站风控。\n没配 Cookie 时这个功能自动关闭。"
+  },
+  "live_realtime": {
+    "description": "直播实时监听（WebSocket）",
+    "type": "bool",
+    "default": true,
+    "hint": "开启后每个直播间建一条弹幕长连接，开播/下播事件到达即推送（秒级）。\n连不上时自动退回轮询，不影响使用。"
+  },
+  "live_poll_interval": {
+    "description": "直播对账间隔（秒，WS 在线时）",
+    "type": "int",
+    "default": 120,
+    "slider": { "min": 30, "max": 600, "step": 10 },
+    "hint": "长连接在线时，插件每隔这么久用完整接口对一次账，防止漏掉弹幕事件。\nWS 正常时真正决定延迟的是事件本身（秒级），这个值只影响对账频率。"
+  },
+  "live_fallback_interval": {
+    "description": "直播探测间隔（秒，WS 不可用时）",
+    "type": "int",
+    "default": 10,
+    "slider": { "min": 5, "max": 120, "step": 1 },
+    "hint": "长连接连不上时，插件按这个间隔用轻量接口探测开播状态，默认 10 秒。\n这是“兜底实时性”的关键：调大就会变慢，调小会增加请求量。"
+  },
+  "live_confirm_times": {
+    "description": "状态确认次数（防抖）",
+    "type": "int",
+    "default": 2,
+    "slider": { "min": 1, "max": 5, "step": 1 },
+    "hint": "连续几次探测结果一致才认为状态真的变了。\nB 站开播瞬间可能短暂返回 0，设 1 会立刻推送（容易误报），默认 2 需要约 10 秒确认。\nWS 的 LIVE 事件不受此限制，仍然秒级。"
+  },
+  "live_min_push_gap": {
+    "description": "短直播不推下播（秒）",
+    "type": "int",
+    "default": 90,
+    "slider": { "min": 0, "max": 600, "step": 10 },
+    "hint": "本次直播时长小于这个值时不发「下播提醒」，防止「开播→1 分钟后下播」刷屏。\n注意：只影响下播；开播提醒永远不受此限制。填 0 = 关闭。"
+  },
+  "live_confirm_timeout": {
+    "description": "开播确认超时（秒）",
+    "type": "int",
+    "default": 120,
+    "slider": { "min": 30, "max": 600, "step": 10 },
+    "hint": "连续确认超过这个时间还没结果就放弃，下一轮重新判断。\n正常情况 10 秒内就会确认，这个值只是防止卡死在待确认状态。"
+  },
+  "name_refresh_hours": {
+    "description": "昵称/头像刷新间隔（小时）",
+    "type": "int",
+    "default": 6,
+    "slider": { "min": 0, "max": 168, "step": 1 },
+    "hint": "动态检查会每次刷新昵称和头像；这个值是直播检查的兜底刷新间隔。\n填 0 = 只在第一次缺失时获取，不再自动刷新。"
+  },
+  "live_start_grace": {
+    "description": "开播时间窗口（秒，默认 0 不校验）",
+    "type": "int",
+    "default": 0,
+    "slider": { "min": 0, "max": 3600, "step": 30 },
+    "hint": "0（默认）= 不校验，真实开播一定推送。\n填 >0 时：B 站记录的开播时间早于该窗口（即我们错过了开头），只记录不推送。\n防“重启时已在播”靠的是基线，不依赖这个值，建议保持 0。"
+  },
+  "uids": {
+    "description": "① 订阅的 UP 主 UID",
+    "type": "list",
+    "default": [],
+    "hint": "一行一个 UID，纯数字即可，比如 208259（B站官方）、946974（影视飓风）。\n点列表右侧的 + 添加，不用写分隔符。"
+  },
+  "room_overrides": {
+    "description": "② 直播间号（可留空）",
+    "type": "list",
+    "default": [],
+    "hint": "格式 UID:房间号，例如 946974:173551。\n留空的话插件会自己调 B 站接口查直播间号；填了就以手填的为准（UP 主换房间号或接口查不到时用）。\n只订阅动态、不关心直播的，这里完全不用填。"
+  },
+  "push_targets": {
+    "description": "③ 默认推送（可选）",
+    "type": "list",
+    "default": [],
+    "_special": "umo",
+    "hint": "只在「关闭严格隔离」时生效：没有单独配推送群的 UP 主，会推到这里。\n严格隔离开启时（默认），这个列表不会被使用，请在下面「routes」或仪表盘里给每个 UP 主单独配群。"
+  },
+  "routes": {
+    "description": "④ 每个 UP 主的推送群",
+    "type": "list",
+    "default": [],
+    "hint": "一行一条，格式 UID|会话ID，例如：\n946974|aiocqhttp:GroupMessage:123456789\n946974|aiocqhttp:GroupMessage:987654321（同一个 UP 多个群就写多行）\n208259|aiocqhttp:GroupMessage:555555555\n每个 UP 只推自己名下的群，互不影响。\n推荐直接在插件仪表盘里点选，比手写省事。"
+  },
+  "strict_isolation": {
+    "description": "严格隔离（每个 UP 只推自己的群）",
+    "type": "bool",
+    "default": true,
+    "hint": "开启后：没配专属群的 UP 主不会推送，绝不会落到别人的群里。\n关闭后：没配专属群的 UP 主会回落到「③ 默认推送」。"
+  },
+  "cookie": {
+    "description": "B 站 Cookie（可选）",
+    "type": "text",
+    "default": "",
+    "secret": true,
+    "hint": "留空则匿名访问（插件会自动获取 buvid3 并做 WBI 签名）。出现 -352 风控时，把浏览器里 bilibili.com 的 Cookie 整段贴进来，至少要有 SESSDATA。"
+  },
+  "proxy": {
+    "description": "代理（可选，机房 IP 被 412 时用）",
+    "type": "string",
+    "default": "",
+    "secret": true,
+    "hint": "形如 http://127.0.0.1:7890 或 http://user:pass@host:port。\n云服务器直连 B 站常被 WAF 拦成 412 request was banned，走住宅代理最有效。\n留空表示直连。"
+  },
+  "admin_only_login": {
+    "description": "扫码登录仅管理员可用",
+    "type": "bool",
+    "default": true,
+    "hint": "扫码会把机器人绑定到「扫码人」的 B 站账号上。\n开着的话只有 AstrBot 管理员能触发 /bili login，避免群友把自己的号绑给机器人。"
+  },
+  "risk_cooldown": {
+    "description": "被风控后冷却多少秒",
+    "type": "int",
+    "default": 300,
+    "slider": { "min": 60, "max": 3600, "step": 60 },
+    "hint": "返回 412 / 429 后暂停请求的时间。风控期间继续请求只会越封越久。"
+  },
+  "live_monitor": {
+    "description": "监控直播开播 / 下播",
+    "type": "bool",
+    "default": true
+  },
+  "notify_dynamic": {
+    "description": "推送：新动态（图文）",
+    "type": "bool",
+    "default": true
+  },
+  "notify_video": {
+    "description": "推送：新视频",
+    "type": "bool",
+    "default": true
+  },
+  "notify_article": {
+    "description": "推送：新专栏",
+    "type": "bool",
+    "default": true
+  },
+  "notify_audio": {
+    "description": "推送：新音频",
+    "type": "bool",
+    "default": true
+  },
+  "notify_forward": {
+    "description": "推送：转发动态",
+    "type": "bool",
+    "default": true
+  },
+  "notify_live": {
+    "description": "推送：开播 / 下播提醒",
+    "type": "bool",
+    "default": true
+  },
+  "image_mode": {
+    "description": "图片模式（本地渲染成图片卡片）",
+    "type": "bool",
+    "default": true,
+    "hint": "把动态/视频渲染成一张图再发：头像、昵称、时间、正文、@高亮、emoji、九宫格配图、链接都在图里。\n图片是插件本地画的（需要 Pillow + 系统中文字体），不依赖任何外部截图服务。\n渲染失败会自动退回文字推送。"
+  },
+  "auto_install_deps": {
+    "description": "自动安装缺失的渲染依赖（仅 Linux）",
+    "type": "bool",
+    "default": true,
+    "hint": "启动时检测 Pillow / 中文字体 / 彩色 emoji 字体，缺了就在容器内用 apt-get、dnf、apk 或 pacman 自动安装（需要 root 或 sudo）。\nWindows / macOS 不会执行任何系统安装命令，只做检测和提示。\n容器重建后装的包会丢，建议用 Dockerfile 或挂载字体持久化。"
+  },
+  "image_footer": {
+    "description": "卡片页脚自定义文字（默认空）",
+    "type": "string",
+    "default": "",
+    "hint": "留空时卡片底部只有动态链接，没有品牌名。\n想加来源说明/群号再填，会显示在链接上方一行。"
+  },
+  "image_service": {
+    "description": "外部截图服务（一般不用填）",
+    "type": "string",
+    "default": "",
+    "hint": "留空就用本地渲染。只有你有自建截图服务时才填，形如 http://host/shot.php?url= ，末尾会拼动态链接。\n旧版默认的 opus.bilibilibot.com 已经连不上了，填了也会被忽略。"
+  },
+  "attach_images": {
+    "description": "非图片模式下附带动态原图",
+    "type": "bool",
+    "default": true,
+    "hint": "关掉就只发文字和链接，省流量。"
+  },
+  "at_all_live": {
+    "description": "开播提醒 @全体成员",
+    "type": "bool",
+    "default": false,
+    "hint": "需要机器人在群里是管理员，否则 @全体 会失效。"
+  },
+  "at_all_dynamic": {
+    "description": "动态提醒 @全体成员",
+    "type": "bool",
+    "default": false
+  },
+  "quiet_hours": {
+    "description": "夜间勿扰时段",
+    "type": "string",
+    "default": "",
+    "hint": "格式 23:30-07:30，留空表示不启用。勿扰期间仍然会更新状态，只是不发消息，避免早上一次性刷屏。"
+  },
+  "max_new_per_round": {
+    "description": "单轮每个 UP 主最多推几条",
+    "type": "int",
+    "default": 5,
+    "slider": { "min": 1, "max": 20, "step": 1 },
+    "hint": "停机一段时间后重新上线，堆积的旧动态最多推这么多条，防止刷屏。"
+  },
+  "first_run_hours": {
+    "description": "首次运行只推最近多少小时内更新",
+    "type": "int",
+    "default": 24,
+    "slider": { "min": 0, "max": 168, "step": 1 },
+    "hint": "第一次启用某个 UID 时，比这个时间更早的动态只记录不推送。填 0 表示首次运行什么都不推。"
+  },
+  "enable_commands": {
+    "description": "启用只读指令",
+    "type": "bool",
+    "default": true,
+    "hint": "/bili list、/bili info <UID>、/bili id"
+  },
+  "tpl_dynamic": {
+    "description": "模板：新动态",
+    "type": "text",
+    "default": "【动态提醒】{nick} 发布了新动态\n{text}\n{link}"
+  },
+  "tpl_video": {
+    "description": "模板：新视频",
+    "type": "text",
+    "default": "【视频提醒】{nick} 发布了新视频\n{title}\n{link}"
+  },
+  "tpl_article": {
+    "description": "模板：新专栏",
+    "type": "text",
+    "default": "【专栏提醒】{nick} 发布了新专栏\n{title}\n{link}"
+  },
+  "tpl_audio": {
+    "description": "模板：新音频",
+    "type": "text",
+    "default": "【音频提醒】{nick} 发布了新音频\n{title}\n{link}"
+  },
+  "tpl_forward": {
+    "description": "模板：转发动态",
+    "type": "text",
+    "default": "【转发提醒】{nick}\n{text}\n{link}"
+  },
+  "tpl_live_on": {
+    "description": "模板：开播",
+    "type": "text",
+    "default": "【开播提醒】{nick} 开播啦~\n{title}\n{link}"
+  },
+  "tpl_live_off": {
+    "description": "模板：下播",
+    "type": "text",
+    "default": "【下播提醒】{nick} 下播啦！\n直播时间：{start} ~ {end}（共 {duration}）\n人气峰值：{peak}"
+  }
+}
