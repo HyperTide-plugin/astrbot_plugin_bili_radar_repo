@@ -1,6 +1,6 @@
 # B站监控助手
 
-`astrbot_plugin_bili_radar` · AstrBot v4 插件 · 版本 1.3.0
+`astrbot_plugin_bili_radar` · AstrBot v4 插件 · 版本 1.3.2
 
 监控 B 站 UP 主的动态、视频、专栏、音频与直播状态，按会话配置主动推送到 QQ 群或私聊。
 插件自带可视化仪表盘，支持本地图片卡片渲染与运行环境自检。

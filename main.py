@@ -772,6 +772,7 @@ class BiliMonitor(Star):
                     state["live_pending"] = None
                     state["live_pending_since"] = 0
                     state["live_confirm"] = 0
+                    state["next_live_due"] = 0
             if float(state.get("next_live_due") or 0) <= now:
                 due.append((sub, state))
         if not due:
@@ -1106,11 +1107,7 @@ class BiliMonitor(Star):
         now = time.time()
         reconcile = max(30, int(self._cfg("live_poll_interval", 120)))
         verify = any(st.get("live_verify") for _sub, st in items)
-
-        if connected and not force and not verify:
-            last_full = min(float(st.get("live_full_at") or 0) for _sub, st in items)
-            if now - last_full < reconcile:
-                return
+        pending_now = any(st.get("live_pending") is not None for _sub, st in items)
 
         try:
             status = await self._client.live_status_fast(room_id)
@@ -1124,6 +1121,15 @@ class BiliMonitor(Star):
                 if not int(sub.get("room_id") or 0):
                     st["room_id"] = 0
             return
+
+        status_changed = any(status != st.get("live") for _sub, st in items)
+
+        # WS 在线时只做低频对账；但待确认、状态变化、双源校验必须继续探测，
+        # 否则 live_confirm 永远停在 1/2，最后被超时清空。
+        if connected and not force and not verify and not pending_now and not status_changed:
+            last_full = min(float(st.get("live_full_at") or 0) for _sub, st in items)
+            if now - last_full < reconcile:
+                return
 
         # 第一次看到这个直播间：先记基线，避免把"已经在播"当成开播
         for _sub, st in items:

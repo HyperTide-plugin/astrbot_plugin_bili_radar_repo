@@ -3,6 +3,15 @@
 本项目版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/)，
 记录格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.3.2] - 2026-12-12
+
+### Fixed
+
+- 直播开播确认被跳过导致推送被吞：WebSocket 在线时 `_probe_room` 只按 120 秒对账，
+  没有检查 `live_pending`，确认计数永远停在 1/2，120 秒后超时清空并循环。
+  现在待确认、状态变化、双源校验都会继续探测。
+- 确认超时清空后立即重查，不再等一个完整轮询周期。
+
 ## [1.3.1] - 2026-12-12
 
 ### Fixed
