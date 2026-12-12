@@ -76,6 +76,16 @@ def _uniq(items: list[str]) -> list[str]:
     return out
 
 
+def _canon_emote(token: str) -> str:
+    """把表情名统一成 [名称] 形式（接口有时不带方括号）。"""
+    token = (token or "").strip()
+    if not token:
+        return ""
+    if token.startswith("[") and token.endswith("]"):
+        return token
+    return f"[{token}]"
+
+
 def _author(item: dict) -> dict:
     modules = item.get("modules") or {}
     return modules.get("module_author") or {}
@@ -130,14 +140,24 @@ def parse_dynamic(item: dict, _depth: int = 0) -> dict | None:
     desc = dyn.get("desc") or {}
     text = (desc.get("text") or "").strip()
     emotes: dict[str, str] = {}
+    rich_text = ""
     for node in (desc.get("rich_text_nodes") or []):
         if not isinstance(node, dict):
             continue
         emo = node.get("emoji") or {}
-        token = (node.get("text") or emo.get("text") or "").strip()
+        raw = (node.get("text") or emo.get("text") or "").strip()
+        if raw:
+            rich_text += raw
+        token = _canon_emote(raw)
         icon = _fix_url(emo.get("icon_url") or emo.get("url") or "")
         if token and icon:
             emotes[token] = icon
+
+    # 富文本节点比 desc.text 更完整时（常见于全局动态流），用节点拼接的正文补全 token
+    if emotes and rich_text.strip():
+        if not text or any(token not in text for token in emotes):
+            if all(token in rich_text for token in emotes) and len(rich_text) >= len(text):
+                text = rich_text.strip()
     major = dyn.get("major") or {}
     major_type = major.get("type") or ""
     if not kind:

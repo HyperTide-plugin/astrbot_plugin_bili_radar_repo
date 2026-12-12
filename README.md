@@ -177,7 +177,8 @@ docker restart <容器>
 
 - `@某人` 蓝色、`#话题#` 粉色；大会员昵称粉色。
 - 正文 emoji 使用系统彩色 emoji 字体；无字体时自动省略。
-- B 站表情优先取动态 `rich_text_nodes` 中的 `emoji.icon_url`；配置 Cookie 时可从表情面板补充。
+- B 站表情优先取动态 `rich_text_nodes` 中的 `emoji.icon_url`；节点缺失时自动用动态详情补全，
+  配置 Cookie 时还可从表情面板补充。
 - 转发动态在正文下方渲染浅灰块，展示原 UP 昵称与原文。
 - 卡片底部只保留动态链接；`image_footer` 可追加一行自定义说明（默认空）。
 - 图片模式自检正文固定为：

@@ -52,6 +52,14 @@ DM_COVER_IMG_STR = (
 RISK_CODES = {-352, -412, -509, -799, -101}
 
 
+def _abs_url(url: str) -> str:
+    """把 //host/path 补成 https 绝对地址。"""
+    url = (url or "").strip()
+    if url.startswith("//"):
+        return "https:" + url
+    return url
+
+
 class BiliError(Exception):
     """接口调用失败。"""
 
@@ -393,7 +401,9 @@ class BiliClient:
         for package in data.get("packages") or []:
             for emote in package.get("emote") or []:
                 token = (emote.get("text") or "").strip()
-                url = _fix_url(emote.get("url") or "")
+                if token and not (token.startswith("[") and token.endswith("]")):
+                    token = f"[{token}]"
+                url = _abs_url(emote.get("url") or emote.get("icon_url") or "")
                 if token and url:
                     out.setdefault(token, url)
         return out

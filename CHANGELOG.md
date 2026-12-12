@@ -3,6 +3,16 @@
 本项目版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/)，
 记录格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.3.1] - 2026-12-12
+
+### Fixed
+
+- 动态推送中 B 站表情包回退文本：全局动态流缺少 `rich_text_nodes` 时，
+  自动用动态详情补全表情映射。
+- 图片卡片改用完整正文渲染，不再在 500 字处截断导致尾部表情 token 被切掉。
+- 表情面板返回的表情名自动补齐为 `[名称]`，并兼容相对 URL 与 `icon_url` 字段。
+- 表情图下载增加 referer 兜底；取不到图时记录动态 id 与 token 数量，便于定位。
+
 ## [1.3.0] - 2026-12-12
 
 ### Added

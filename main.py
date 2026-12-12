@@ -269,6 +269,7 @@ class BiliMonitor(Star):
         self._account: dict = {"logged_in": False, "name": "", "mid": "", "face": "", "ts": 0}
         self._emotes: dict[str, str] = {}
         self._emotes_at = 0.0
+        self._emote_cache: dict[str, dict] = {}
         self._env_task: asyncio.Task | None = None
         self._env_install_task: asyncio.Task | None = None
         self._env_lock = asyncio.Lock()
@@ -967,7 +968,8 @@ class BiliMonitor(Star):
             return
         kind = item["kind"] if item["kind"] in DEFAULT_TPL else "dynamic"
         tpl = self._cfg(TPL_KEY.get(kind, "tpl_dynamic")) or DEFAULT_TPL[kind]
-        text = (item["text"] or "").strip()
+        full_text = (item["text"] or "").strip()
+        text = full_text
         if len(text) > 500:
             text = text[:500] + "…"
         title = (item["title"] or "").strip()
@@ -977,6 +979,7 @@ class BiliMonitor(Star):
         if not title and item["kind"] in ("video", "article", "audio"):
             title = text[:60] + ("…" if len(text) > 60 else "")
             text = ""
+            full_text = ""
 
         message = render_tpl(
             tpl,
@@ -995,7 +998,7 @@ class BiliMonitor(Star):
 
         # 图片模式：先用本地渲染（不依赖外部服务），其次外部截图站，都不行才发文字
         if self._bool_cfg("image_mode", True):
-            card = await self._render_card(item, title=title, text=text)
+            card = await self._render_card(item, title=title, text=full_text)
             if card:
                 # 标题行 + 链接单独发文字，这样链接可以点；正文交给卡片
                 head = self._head_text(
@@ -1548,15 +1551,15 @@ class BiliMonitor(Star):
             service += "?url="
         return service + quote(link, safe="")
 
-    async def _fetch_image(self, url: str) -> bytes | None:
+    async def _fetch_image(self, url: str, referer: str = "https://t.bilibili.com/") -> bytes | None:
         if not url:
             return None
         if url.startswith("//"):
             url = "https:" + url
         try:
-            return await self._client.fetch_bytes(url, referer="https://t.bilibili.com/")
+            return await self._client.fetch_bytes(url, referer=referer)
         except Exception as e:
-            logger.debug(f"[bili_radar] 下载配图失败：{e!r}")
+            logger.debug(f"[bili_radar] 下载图片失败：{e!r}")
             return None
 
     def _image_footer(self) -> str:
@@ -1565,6 +1568,39 @@ class BiliMonitor(Star):
         if text == "由 bili监控助手 生成":
             return ""
         return text
+
+    async def _ensure_emotes(self, item: dict, text: str) -> tuple[str, dict[str, str]]:
+        """补齐表情映射：动态自带节点缺失时，用动态详情再取一次。"""
+        base: dict[str, str] = dict(item.get("emotes") or {})
+        tokens = list(dict.fromkeys(re.findall(r"\[[^\[\]\n]{1,40}\]", text or "")))
+        missing = [token for token in tokens if token not in base]
+        if not tokens or not missing:
+            return text, base
+
+        dyn_id = str(item.get("id") or "")
+        if not dyn_id:
+            return text, base
+
+        cached = self._emote_cache.get(dyn_id)
+        if cached is None:
+            detail: dict = {}
+            try:
+                detail = await self._client.dynamic_detail(dyn_id)
+            except Exception as e:
+                logger.debug(f"[bili_radar] 表情补全失败 {dyn_id}: {e!r}")
+            parsed = parse_dynamic(detail) if detail else None
+            if parsed:
+                if len(self._emote_cache) >= 128:
+                    self._emote_cache.pop(next(iter(self._emote_cache)))
+                self._emote_cache[dyn_id] = parsed
+                cached = parsed
+
+        if not cached:
+            return text, base
+
+        for token, url in (cached.get("emotes") or {}).items():
+            base.setdefault(token, url)
+        return text, base
 
     async def _render_card(self, item: dict, title: str = "", text: str = "") -> bytes | None:
         """本地画一张卡片；不可用（没 Pillow / 没字体）时返回 None。"""
@@ -1596,20 +1632,26 @@ class BiliMonitor(Star):
         if item.get("kind") == "forward" and orig:
             forward = {"nick": orig.get("nick") or "", "text": orig.get("text") or ""}
 
-        # 表情包：先用动态自带的 rich_text_nodes 映射，缺的再用表情面板补
-        emote_urls: dict[str, str] = dict(item.get("emotes") or {})
+        # 表情包：动态自带节点 → 动态详情补全 → 表情面板
+        text, emote_urls = await self._ensure_emotes(item, text)
         for token, url in (await self._emote_map()).items():
             emote_urls.setdefault(token, url)
         emote_bytes: dict[str, bytes] = {}
-        if emote_urls:
-            tokens = list(dict.fromkeys(re.findall(r"\[[^\[\]\n]{1,40}\]", text)))[:20]
-            for token in tokens:
-                url = emote_urls.get(token)
-                if not url:
-                    continue
+        tokens = list(dict.fromkeys(re.findall(r"\[[^\[\]\n]{1,40}\]", text)))[:20]
+        for token in tokens:
+            url = emote_urls.get(token)
+            if not url:
+                continue
+            data = await self._fetch_image(url, referer="https://www.bilibili.com/")
+            if not data:
                 data = await self._fetch_image(url)
-                if data:
-                    emote_bytes[token] = data
+            if data:
+                emote_bytes[token] = data
+        if tokens and not emote_bytes:
+            logger.warning(
+                f"[bili_radar] 表情未渲染 dyn={item.get('id')} "
+                f"tokens={len(tokens)} mapping={len(emote_urls)}"
+            )
 
         try:
             return card_mod.render_card(
