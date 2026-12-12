@@ -21,7 +21,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 import aiohttp
 
-from astrbot import logger
+from astrbot.api import logger
 
 HEADER = struct.Struct(">IHHII")
 OP_HEARTBEAT = 2

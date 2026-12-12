@@ -29,10 +29,7 @@ from astrbot.api.event import AstrMessageEvent, MessageChain, filter
 from astrbot.api.message_components import At, Image, Plain
 from astrbot.api.star import Context, Star
 
-try:
-    from astrbot.api import logger
-except Exception:  # 兼容少数版本
-    from astrbot import logger
+from astrbot.api import logger
 
 try:
     from astrbot.api import AstrBotConfig

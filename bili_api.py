@@ -27,7 +27,7 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
 import aiohttp
 
-from astrbot import logger
+from astrbot.api import logger
 
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
