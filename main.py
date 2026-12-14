@@ -824,7 +824,8 @@ class BiliMonitor(Star):
             room = 0
         watcher = self._watchers.get(room) if room else None
         if watcher is not None and getattr(watcher, "connected", False):
-            base = max(30, int(self._cfg("live_poll_interval", 120)))
+            interval = self._live_poll_seconds()
+            base = interval if state.get("live") == 1 else max(60, interval)
         else:
             base = fast
         return base * random.uniform(0.9, 1.1)
@@ -1105,7 +1106,7 @@ class BiliMonitor(Star):
         watcher = self._watchers.get(room_id)
         connected = watcher is not None and getattr(watcher, "connected", False)
         now = time.time()
-        reconcile = max(30, int(self._cfg("live_poll_interval", 120)))
+        reconcile = max(10, self._live_poll_seconds())
         verify = any(st.get("live_verify") for _sub, st in items)
         pending_now = any(st.get("live_pending") is not None for _sub, st in items)
 
@@ -1198,7 +1199,7 @@ class BiliMonitor(Star):
             if self._ensure_live_baseline(st, real_status, live_time, ts):
                 continue
 
-            prev = st.get("live")
+            prev = self._normalize_live_state(st)
             if real_status == prev:
                 st["live_pending"] = None
                 st["live_pending_since"] = 0
@@ -1219,12 +1220,18 @@ class BiliMonitor(Star):
                 st["live_confirm"] = 1
                 st["live_pending_since"] = ts
 
-            if int(st.get("live_confirm") or 0) < confirm_times:
+            # 下播如果快速接口和完整接口都说 0、online 也为 0，直接判下播，
+            # 不再等第二次 10 秒确认；单接口抖动仍会走下面的确认逻辑。
+            fast_off = real_status == 0 and status == 0 and online == 0 and prev == 1
+            need = 1 if fast_off else confirm_times
+            if int(st.get("live_confirm") or 0) < need:
                 logger.info(
                     f"[bili_radar] 直播间 {room_id} 状态 {prev}->{real_status} 待确认"
-                    f"（{st.get('live_confirm')}/{confirm_times}，online={online}）"
+                    f"（{st.get('live_confirm')}/{need}，online={online}）"
                 )
                 continue
+            if fast_off:
+                logger.info(f"[bili_radar] 直播间 {room_id} 双源确认下播，立即推送")
 
             st["live_pending"] = None
             st["live_pending_since"] = 0
@@ -1607,6 +1614,16 @@ class BiliMonitor(Star):
         for token, url in (cached.get("emotes") or {}).items():
             base.setdefault(token, url)
         return text, base
+
+    def _live_poll_seconds(self) -> int:
+        """直播对账间隔；旧版默认 120 视为新默认 10。"""
+        try:
+            value = int(self._cfg("live_poll_interval", 10))
+        except (TypeError, ValueError):
+            value = 10
+        if value == 120:
+            return 10
+        return max(5, value)
 
     async def _render_card(self, item: dict, title: str = "", text: str = "") -> bytes | None:
         """本地画一张卡片；不可用（没 Pillow / 没字体）时返回 None。"""
@@ -2237,7 +2254,7 @@ class BiliMonitor(Star):
                 "idle_interval": int(self._cfg("idle_interval", 120)),
                 "dynamic_feed": self._feed_enabled(),
                 "dynamic_feed_interval": int(self._cfg("dynamic_feed_interval", 10)),
-                "live_poll_interval": int(self._cfg("live_poll_interval", 120)),
+                "live_poll_interval": self._live_poll_seconds(),
                 "live_fallback_interval": int(self._cfg("live_fallback_interval", 10)),
                 "live_confirm_times": int(self._cfg("live_confirm_times", 2)),
                 "live_min_push_gap": int(self._cfg("live_min_push_gap", 90)),
@@ -2360,7 +2377,7 @@ class BiliMonitor(Star):
                 return error_response("idle_interval 必须是整数")
         if "live_poll_interval" in payload:
             try:
-                self.conf["live_poll_interval"] = max(30, int(payload["live_poll_interval"]))
+                self.conf["live_poll_interval"] = max(5, int(payload["live_poll_interval"]))
             except (TypeError, ValueError):
                 return error_response("live_poll_interval 必须是整数")
         if "live_fallback_interval" in payload:

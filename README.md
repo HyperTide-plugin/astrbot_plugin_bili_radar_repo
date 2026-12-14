@@ -1,6 +1,6 @@
 # B站监控助手
 
-`astrbot_plugin_bili_radar` · AstrBot v4 插件 · 版本 1.3.2
+`astrbot_plugin_bili_radar` · AstrBot v4 插件 · 版本 1.3.3
 
 监控 B 站 UP 主的动态、视频、专栏、音频与直播状态，按会话配置主动推送到 QQ 群或私聊。
 插件自带可视化仪表盘，支持本地图片卡片渲染与运行环境自检。
@@ -31,7 +31,7 @@
 | 逐 UID 动态轮询 | 定时任务 | 30s（空闲 UP 120s） | 无 |
 | 全局关注动态流 | 定时任务 | 10s | 配置 Cookie |
 | 直播间 WebSocket | 长连接 | 事件驱动 | 开启实时监听 |
-| 直播轮询兜底 | 定时任务 | 120s（待确认时 10s） | 无 |
+| 直播轮询兜底 | 定时任务 | 10s（未开播 60s） | 无 |
 | 昵称/头像刷新 | 动态检查时顺带 | 6h TTL | 无 |
 
 采集结果统一交给 `parser.py` 归一化为 `{id, uid, nick, face, ts, kind, text, title, images, link, orig, ...}`，
@@ -114,7 +114,7 @@ docker restart <容器>
 | `dynamic_feed` | true | 全局关注动态流（需 Cookie） |
 | `dynamic_feed_interval` | 10 | 全局流间隔（秒），建议不低于 10 |
 | `live_realtime` | true | 直播 WebSocket 实时监听 |
-| `live_poll_interval` | 120 | 直播轮询间隔（秒） |
+| `live_poll_interval` | 10 | 直播中对账间隔（秒）；未开播自动放宽到 60 秒 |
 | `live_fallback_interval` | 10 | 待确认状态的快速轮询间隔（秒） |
 | `live_confirm_times` | 2 | 状态切换所需连续确认次数 |
 | `live_confirm_timeout` | 120 | 双源冲突等待上限（秒） |

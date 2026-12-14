@@ -3,6 +3,15 @@
 本项目版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/)，
 记录格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.3.3] - 2026-12-12
+
+### Changed
+
+- `live_poll_interval` 默认值从 120 秒降到 10 秒；正在直播的房间按该间隔对账，
+  未开播房间自动放宽到 60 秒，避免无效请求。
+- 下播在快速接口与完整接口都返回 0、`online=0` 时立即确认，不再等待第二次探测。
+- 单接口抖动（fast 与 full 不一致）仍走原有确认流程。
+
 ## [1.3.2] - 2026-12-12
 
 ### Fixed
