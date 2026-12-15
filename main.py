@@ -898,6 +898,11 @@ class BiliMonitor(Star):
         first_run = not seen_set
         now = int(time.time())
         fresh_hours = max(0, int(self._cfg("first_run_hours", 24)))
+        max_age_hours = max(0, int(self._cfg("dynamic_max_age_hours", 24)))
+        last_ts = int(state.get("last_ts") or 0)
+        if last_ts > now + 300:
+            last_ts = 0
+        old_skipped = 0
 
         pending: list[dict] = []
         for item in items:
@@ -908,14 +913,35 @@ class BiliMonitor(Star):
                 seen.append(item["id"])
                 seen_set.add(item["id"])
                 continue
+            ts = int(item.get("ts") or 0)
+            if ts <= 0:
+                seen.append(item["id"])
+                seen_set.add(item["id"])
+                continue
+            # 任何轮次都不推过期动态：接口偶尔会翻出旧分页
+            if max_age_hours and now - ts > max_age_hours * 3600:
+                seen.append(item["id"])
+                seen_set.add(item["id"])
+                old_skipped += 1
+                continue
+            # 低于该 UP 的历史水位线（留 120 秒容差）也视为旧动态
+            if last_ts and ts + 120 < last_ts:
+                seen.append(item["id"])
+                seen_set.add(item["id"])
+                old_skipped += 1
+                continue
             # 首次运行只推最近 N 小时的，避免一上线刷屏；填 0 表示首次一条都不推
             if first_run:
-                too_old = fresh_hours <= 0 or (item["ts"] and now - item["ts"] > fresh_hours * 3600)
+                too_old = fresh_hours <= 0 or (ts and now - ts > fresh_hours * 3600)
                 if too_old:
                     seen.append(item["id"])
                     seen_set.add(item["id"])
                     continue
             pending.append(item)
+
+        if old_skipped and now - int(state.get("old_skip_log_at") or 0) > 3600:
+            state["old_skip_log_at"] = now
+            logger.info(f"[bili_radar] {uid} 跳过 {old_skipped} 条过期动态")
 
         pending.sort(key=lambda x: x["ts"])
         limit = max(1, int(self._cfg("max_new_per_round", 5)))
@@ -956,7 +982,11 @@ class BiliMonitor(Star):
             await self._push_dynamic(sub, item)
 
         state["seen"] = seen[-300:]
-        state["last_ts"] = max((i["ts"] for i in items), default=state.get("last_ts", 0))
+        max_ts = max((int(i.get("ts") or 0) for i in items), default=0)
+        if max_ts > 0:
+            max_ts = min(max_ts, now + 300)
+            base_last = int(state.get("last_ts") or 0)
+            state["last_ts"] = max(base_last, max_ts) if base_last <= now + 300 else max_ts
 
     def _head_text(self, tpl: str, **kwargs: Any) -> str:
         """图片模式的文字部分：只留标题行和链接，正文交给卡片，链接才能点。"""
@@ -2252,6 +2282,7 @@ class BiliMonitor(Star):
                 "enable": self._bool_cfg("enable", True),
                 "check_interval": int(self._cfg("check_interval", 30)),
                 "idle_interval": int(self._cfg("idle_interval", 120)),
+                "dynamic_max_age_hours": int(self._cfg("dynamic_max_age_hours", 24)),
                 "dynamic_feed": self._feed_enabled(),
                 "dynamic_feed_interval": int(self._cfg("dynamic_feed_interval", 10)),
                 "live_poll_interval": self._live_poll_seconds(),
@@ -2375,6 +2406,11 @@ class BiliMonitor(Star):
                 self.conf["idle_interval"] = max(30, int(payload["idle_interval"]))
             except (TypeError, ValueError):
                 return error_response("idle_interval 必须是整数")
+        if "dynamic_max_age_hours" in payload:
+            try:
+                self.conf["dynamic_max_age_hours"] = max(0, min(720, int(payload["dynamic_max_age_hours"])))
+            except (TypeError, ValueError):
+                return error_response("dynamic_max_age_hours 必须是整数")
         if "live_poll_interval" in payload:
             try:
                 self.conf["live_poll_interval"] = max(5, int(payload["live_poll_interval"]))

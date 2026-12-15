@@ -241,6 +241,13 @@
     "slider": { "min": 0, "max": 168, "step": 1 },
     "hint": "第一次启用某个 UID 时，比这个时间更早的动态只记录不推送。填 0 表示首次运行什么都不推。"
   },
+  "dynamic_max_age_hours": {
+    "description": "动态最大可推送年龄（小时，0 不限制）",
+    "type": "int",
+    "default": 24,
+    "slider": { "min": 0, "max": 720, "step": 1 },
+    "hint": "超过这个时间的动态视为接口翻出的旧分页，直接跳过不推送；默认 24 小时。\n设为 0 关闭这项过滤（不建议）。"
+  },
   "enable_commands": {
     "description": "启用只读指令",
     "type": "bool",

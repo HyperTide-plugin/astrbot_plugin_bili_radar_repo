@@ -3,6 +3,16 @@
 本项目版本号遵循 [Semantic Versioning 2.0.0](https://semver.org/)，
 记录格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [1.3.4] - 2026-12-16
+
+### Fixed
+
+- 动态探测偶尔推送久远旧动态：所有轮次增加 `dynamic_max_age_hours`（默认 24 小时）过滤，
+  不再只在首次运行过滤。
+- 新增按 `last_ts` 的每 UID 水位线，低于历史水位线的旧分页直接跳过；
+  `last_ts` 改为单调递增，旧分页不会把水位线拉回去。
+- 时间戳缺失或为 0 的动态不再推送。
+
 ## [1.3.3] - 2026-12-12
 
 ### Changed

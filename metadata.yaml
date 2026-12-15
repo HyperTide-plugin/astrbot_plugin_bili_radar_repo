@@ -3,7 +3,7 @@ display_name: B站监控助手
 short_desc: 监控 B 站 UP 主的动态与直播，主动推送到 QQ 群/私聊。
 desc: 监控 B 站 UP 主的动态、视频、专栏、音频与直播开播/下播，按会话主动推送。
 help: /bili list 查看订阅；/bili info <UID> 查询 UP 主；/bili id 查看当前会话 ID
-version: 1.3.3
+version: 1.3.4
 author: HyperTide-Plugin
 repo: ""
 astrbot_version: ">=4.0.0"

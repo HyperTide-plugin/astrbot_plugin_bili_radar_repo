@@ -1,6 +1,6 @@
 # B站监控助手
 
-`astrbot_plugin_bili_radar` · AstrBot v4 插件 · 版本 1.3.3
+`astrbot_plugin_bili_radar` · AstrBot v4 插件 · 版本 1.3.4
 
 监控 B 站 UP 主的动态、视频、专栏、音频与直播状态，按会话配置主动推送到 QQ 群或私聊。
 插件自带可视化仪表盘，支持本地图片卡片渲染与运行环境自检。
@@ -44,6 +44,7 @@
 ```
 
 - 去重键为动态 `id`；首次运行按 `first_run_hours` 建立基线，避免启动时补推历史消息。
+- 所有轮次都会跳过超过 `dynamic_max_age_hours` 的动态，并用每 UID 的 `last_ts` 水位线过滤接口翻出的旧分页。
 - 推送目标按 `routes` / `push_targets` 解析；`strict_isolation=true` 时不同 UP 的推送互不串台。
 - 图片模式失败自动退回纯文字，不丢消息。
 
@@ -122,6 +123,7 @@ docker restart <容器>
 | `live_start_grace` | 0 | 开播时间窗口校验（秒，0 不校验） |
 | `name_refresh_hours` | 6 | 昵称/头像刷新 TTL（小时） |
 | `first_run_hours` | 24 | 首次运行基线回看窗口（小时） |
+| `dynamic_max_age_hours` | 24 | 动态最大可推送年龄（小时，0 不限制） |
 | `max_new_per_round` | 5 | 单轮每 UP 最多推送条数 |
 | `strict_isolation` | true | 按 UP 隔离推送，避免串台 |
 | `risk_cooldown` | 300 | 触发风控后的冷却时间（秒） |
