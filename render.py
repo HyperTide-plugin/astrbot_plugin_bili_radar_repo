@@ -318,12 +318,15 @@ def _cover(data: bytes, width: int, height: int):
     return ImageOps.fit(img, (width, height), Image.LANCZOS)
 
 
-def _fit_width(data: bytes, width: int, max_height: int = 900):
+def _fit_width(data: bytes, width: int, max_height: int = 2000):
+    """把单图缩到不超宽、不超高；两个方向用同一个比例，绝不拉伸，也不放大。"""
     img = Image.open(io.BytesIO(data)).convert("RGB")
-    if img.width != width:
-        img = img.resize((width, max(1, int(img.height * width / img.width))), Image.LANCZOS)
-    if img.height > max_height:
-        img = img.resize((width, max_height), Image.LANCZOS)
+    scale = min(1.0, width / max(1, img.width), max_height / max(1, img.height))
+    if scale < 1.0:
+        img = img.resize(
+            (max(1, round(img.width * scale)), max(1, round(img.height * scale))),
+            Image.LANCZOS,
+        )
     return img
 
 
@@ -532,7 +535,10 @@ def render_card(
         y += 24
         for idx, img in enumerate(prepared):
             row, col = divmod(idx, cols)
-            px = IMAGE_MARGIN + col * (cell_w + IMAGE_MARGIN)
+            if cols == 1:
+                px = (WIDTH - img.width) // 2
+            else:
+                px = IMAGE_MARGIN + col * (cell_w + IMAGE_MARGIN)
             py = y + row * (img.height + ROW_GAP)
             canvas.paste(img, (px, py), img)
         y += grid_h
